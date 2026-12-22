@@ -34,6 +34,7 @@ npm run check
 ## API
 - `GET /api/health` — public liveness check.
 - `GET /api/history` — requires Bearer key and `x-session-id`.
+- `DELETE /api/history` — permanently clears the current session's messages.
 - `POST /api/chat` — requires Bearer key and `x-session-id`; JSON body: `{"message":"..."}`.
 
 The session identifier is generated in the browser. The access key is held in sessionStorage, not committed to the repository. For a multi-user public product, replace the shared-key gate with individual authentication before launch.
