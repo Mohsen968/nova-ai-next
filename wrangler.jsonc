@@ -14,8 +14,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "nova-ai-next",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_name": "nova-memory",
+      "database_id": "6d1bf647-d621-4ad1-8c5a-a7f211698eb2",
       "migrations_dir": "migrations"
     }
   ]
