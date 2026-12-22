@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="NOVA AI — دستیار هوشمند شخصی">
+  <title>NOVA AI</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090d18;--panel:#111827;--line:#253148;--text:#edf2ff;--muted:#91a0b8;--accent:#8b7cff;--accent2:#39d6c3}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#26305a 0,transparent 55%),var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+    .shell{max-width:900px;margin:auto;min-height:100vh;display:flex;flex-direction:column;padding:18px}
+    header{display:flex;align-items:center;gap:12px;padding:12px 4px 20px;border-bottom:1px solid var(--line)}
+    .logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-weight:900;color:#080d18;font-size:19px}
+    h1{font-size:18px;margin:0}header p{font-size:12px;color:var(--muted);margin:5px 0 0}.status{margin-right:auto;font-size:11px;color:var(--accent2)}.clear{background:transparent;border:1px solid var(--line);color:var(--muted);padding:9px 12px;font-size:11px}
+    #messages{flex:1;padding:22px 0;display:flex;flex-direction:column;gap:14px}
+    .welcome{margin:auto;text-align:center;max-width:460px;color:var(--muted);line-height:2}.welcome strong{display:block;color:var(--text);font-size:23px;margin-bottom:8px}
+    .msg{max-width:85%;padding:13px 15px;border:1px solid var(--line);border-radius:16px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+    .user{align-self:flex-start;background:#252344;border-color:#494274}.assistant{align-self:flex-end;background:var(--panel)}
+    .composer{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 20%);padding:16px 0 6px}
+    .bar{display:flex;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:9px}
+    textarea{flex:1;resize:vertical;min-height:48px;max-height:180px;background:transparent;border:0;outline:0;color:var(--text);font:14px Tahoma;line-height:1.8;padding:8px}
+    button{border:0;border-radius:13px;background:linear-gradient(135deg,var(--accent),#5c9dff);color:white;font-weight:bold;padding:0 20px;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+    .hint{text-align:center;color:var(--muted);font-size:10px;margin-top:9px}
+    .overlay{position:fixed;inset:0;background:#070a12eF;display:grid;place-items:center;padding:20px}.modal{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px}
+    .modal h2{margin:0 0 8px;font-size:18px}.modal p{color:var(--muted);font-size:12px;line-height:1.8}.modal input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#090d18;color:white;margin:10px 0 14px;direction:ltr}
+    .modal button{width:100%;height:44px}.error{color:#ff9292;font-size:12px;min-height:18px}
+    @media(max-width:600px){.shell{padding:12px}.msg{max-width:94%}button{padding:0 15px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header><div class="logo">N</div><div><h1>NOVA AI</h1><p>دستیار هوشمند شخصی</p></div><span class="status" id="status">آماده</span><button class="clear" id="clear" type="button">پاک‌کردن گفتگو</button></header>
+    <section id="messages"><div class="welcome"><strong>سلام، من NOVA هستم.</strong>سؤالت رو بنویس تا با هم جلو بریم.</div></section>
+    <section class="composer"><div class="bar"><textarea id="prompt" rows="1" placeholder="پیامت رو بنویس..."></textarea><button id="send">ارسال</button></div><div class="hint">NOVA ممکن است اشتباه کند؛ اطلاعات مهم را بررسی کن.</div></section>
+  </main>
+  <div class="overlay" id="gate"><div class="modal"><h2>ورود امن به NOVA</h2><p>کلید دسترسی‌ای را وارد کن که در تنظیمات Worker با نام APP_API_KEY ذخیره کرده‌ای. این کلید فقط در نشست مرورگر نگهداری می‌شود.</p><input id="key" type="password" autocomplete="current-password" placeholder="Access key"><div class="error" id="gateError"></div><button id="unlock">ورود</button></div></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const messages = $("messages"), prompt = $("prompt"), send = $("send"), status = $("status");
+  let key = sessionStorage.getItem("nova_key") || "";
+  let session = sessionStorage.getItem("nova_session") || crypto.randomUUID();
+  sessionStorage.setItem("nova_session", session);
+  function bubble(role, text) {
+    const el = document.createElement("div");
+    el.className = "msg " + role;
+    el.textContent = text;
+    messages.appendChild(el);
+    el.scrollIntoView({behavior:"smooth",block:"end"});
+    return el;
+  }
+  async function api(path, options={}) {
+    const response = await fetch(path, { ...options, headers: {
+      "authorization": "Bearer " + key, "x-session-id": session,
+      ...(options.headers || {})
+    }});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "خطا در ارتباط با سرور");
+    return data;
+  }
+  async function loadHistory() {
+    try {
+      const data = await api("/api/history");
+      messages.innerHTML = "";
+      if (!data.messages.length) messages.innerHTML = '<div class="welcome"><strong>سلام، من NOVA هستم.</strong>سؤالت رو بنویس تا با هم جلو بریم.</div>';
+      for (const item of data.messages) bubble(item.role === "user" ? "user" : "assistant", item.content);
+      $("gate").style.display = "none";
+    } catch (error) {
+      $("gateError").textContent = error.message;
+      $("gate").style.display = "grid";
+    }
+  }
+  $("clear").addEventListener("click", async () => {
+    if (!key || !confirm("تمام پیام‌های این گفتگو برای همیشه پاک شوند؟")) return;
+    try {
+      await api("/api/history", {method:"DELETE"});
+      messages.innerHTML = '<div class="welcome"><strong>گفتگو پاک شد.</strong>از نو شروع کنیم.</div>';
+      status.textContent = "آماده";
+    } catch (error) { status.textContent = error.message; }
+  });
+  $("unlock").addEventListener("click", async () => {
+    key = $("key").value.trim();
+    if (!key) { $("gateError").textContent = "کلید را وارد کن."; return; }
+    sessionStorage.setItem("nova_key", key);
+    await loadHistory();
+  });
+  async function submit() {
+    const text = prompt.value.trim();
+    if (!text || send.disabled) return;
+    if (!key) { $("gate").style.display = "grid"; return; }
+    const welcome = messages.querySelector(".welcome"); if (welcome) welcome.remove();
+    bubble("user", text); prompt.value = ""; send.disabled = true; status.textContent = "در حال فکر...";
+    const pending = bubble("assistant", "در حال نوشتن پاسخ...");
+    try {
+      const data = await api("/api/chat", {method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:text})});
+      pending.textContent = data.answer; status.textContent = "آنلاین";
+    } catch (error) {
+      pending.textContent = error.message; status.textContent = "خطا";
+      if (error.message.includes("کلید")) { sessionStorage.removeItem("nova_key"); key = ""; $("gate").style.display = "grid"; }
+    } finally { send.disabled = false; prompt.focus(); }
+  }
+  send.addEventListener("click", submit);
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }});
+  $("key").addEventListener("keydown", (e) => { if (e.key === "Enter") $("unlock").click(); });
+  if (key) { $("key").value = key; loadHistory(); }
+})();
+</script>
+</body>
+</html>
