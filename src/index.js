@@ -79,7 +79,7 @@ async function handleApi(request, env) {
     if (!checked.ok) return json({ error: checked.error }, 400);
 
     const rate = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM messages WHERE session_id = ? AND created_at >= datetime('now', '-1 minute')"
+      "SELECT COUNT(*) AS total FROM messages WHERE session_id = ? AND julianday(created_at) >= julianday('now', '-1 minute')"
     ).bind(sessionId).first();
     if ((rate?.total || 0) >= 12) return json({ error: "محدودیت موقت؛ یک دقیقه دیگر دوباره تلاش کن." }, 429);
 
