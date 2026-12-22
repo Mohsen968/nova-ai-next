@@ -72,6 +72,11 @@ async function handleApi(request, env) {
     return json({ messages });
   }
 
+  if (url.pathname === "/api/history" && request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM messages WHERE session_id = ?").bind(sessionId).run();
+    return json({ ok: true });
+  }
+
   if (url.pathname === "/api/chat" && request.method === "POST") {
     let body;
     try { body = await request.json(); } catch { return json({ error: "درخواست JSON معتبر نیست." }, 400); }
